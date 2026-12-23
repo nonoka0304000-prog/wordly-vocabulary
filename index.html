@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eaf4ff">
+<title>Wordly | 英単語ビジュアル辞典</title>
+<style>
+:root{--blue:#367fbd;--ink:#203247;--muted:#718096;--bg:#f3f8fd;--line:#dce8f3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}
+main{width:min(680px,100%);margin:auto;padding:24px 17px 50px}
+header{display:flex;align-items:center;justify-content:space-between;margin:8px 0 22px}
+.logo{font-size:27px;font-weight:850;letter-spacing:-1px;color:var(--blue)}.tag{font-size:11px;font-weight:700;color:#397eb7;background:#e1f0ff;border-radius:99px;padding:7px 11px}
+.hero{background:linear-gradient(135deg,#dceeff,#f5faff);border:1px solid #d6e8f8;border-radius:22px;padding:23px 20px;margin-bottom:17px}
+h1{font-size:22px;margin:0 0 7px}.sub{font-size:13px;color:#58718a;margin:0}
+.search{display:flex;gap:8px;margin-top:18px}.search input{min-width:0;flex:1;border:1px solid #cbddec;border-radius:12px;padding:14px;font-size:16px;background:white;outline:none}.search input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #367fbd20}
+button{border:0;border-radius:12px;background:var(--blue);color:white;font-weight:700;padding:0 18px;font-size:14px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.card{background:white;border:1px solid var(--line);border-radius:18px;padding:19px;margin-top:14px;box-shadow:0 5px 18px #28496708}
+.hidden{display:none}.wordline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.word{font-size:30px;font-weight:800;letter-spacing:-.7px}.pos{font-size:11px;color:#397eb7;background:#eaf4ff;padding:5px 9px;border-radius:99px}
+h2{font-size:13px;color:#6a8198;margin:0 0 10px;letter-spacing:.04em}.meaning{font-size:19px;font-weight:750;margin:0 0 7px}.detail{font-size:13px;line-height:1.65;color:#53677c;margin:0}
+.example{font-size:17px;font-weight:650;line-height:1.55;margin:0 0 8px}.translation{font-size:14px;color:#53677c;margin:0}
+.imagegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.imagegrid img{width:100%;height:170px;object-fit:cover;border-radius:12px;background:#edf3f8}.credit{font-size:11px;color:#8292a3;margin-top:9px}
+.status{font-size:13px;color:#6b7d90;margin:13px 2px;min-height:20px}.history{display:flex;gap:7px;flex-wrap:wrap}.chip{background:#edf4fa;color:#41637f;padding:8px 11px;border-radius:99px;font-size:12px;cursor:pointer;border:0}
+.note{font-size:11px;color:#8292a3;line-height:1.5;margin:18px 3px}
+@media(max-width:430px){.search{flex-direction:column}.search button{height:46px}.imagegrid img{height:135px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">Wordly</div><div class="tag">ENGLISH WORD VISUALIZER</div></header>
+<section class="hero">
+<h1>英単語を、イメージで覚えよう。</h1>
+<p class="sub">単語を入れると、意味・例文・関連画像をまとめて表示。</p>
+<form class="search" id="searchForm">
+<input id="wordInput" placeholder="英単語を入力（例：information）" autocomplete="off" required>
+<button id="searchBtn" type="submit">調べる →</button>
+</form>
+</section>
+<p class="status" id="status">単語を入力して「調べる」を押してね。</p>
+<section id="result" class="hidden">
+<div class="card">
+<div class="wordline"><div class="word" id="word"></div><div class="pos" id="pos"></div></div>
+</div>
+<div class="card"><h2>意味</h2><p class="meaning" id="meaning"></p><p class="detail" id="definition"></p></div>
+<div class="card"><h2>例文</h2><p class="example" id="example"></p><p class="translation" id="translation"></p></div>
+<div class="card"><h2>イメージ</h2><div class="imagegrid" id="images"></div><p class="credit">画像：Wikimedia Commons（検索結果）</p></div>
+</section>
+<div class="card"><h2>最近調べた単語</h2><div class="history" id="history"><span class="detail">まだありません</span></div></div>
+<p class="note">意味・例文は辞書データから取得します。日本語訳は自動翻訳のため、自然さに差が出ることがあります。画像は関連語で検索します。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let recent=[];
+function setStatus(s){$('status').textContent=s}
+async function translate(text){
+ try{const u='https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair=en|ja';
+ const r=await fetch(u);const d=await r.json();return d.responseData?.translatedText||'日本語訳を取得できませんでした。'}
+ catch(e){return '日本語訳を取得できませんでした。'}
+}
+async function getImages(q){
+ const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent(q+' filetype:bitmap')+'&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json&origin=*';
+ const r=await fetch(url);const d=await r.json();return Object.values(d.query?.pages||{}).map(p=>p.imageinfo?.[0]?.thumburl).filter(Boolean).slice(0,4);
+}
+async function search(word){
+ $('searchBtn').disabled=true;$('result').classList.add('hidden');setStatus('辞書と画像を検索中…');
+ try{
+  const r=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word));
+  if(!r.ok)throw new Error('その単語の辞書データが見つかりませんでした。つづりを確認してね。');
+  const data=await r.json(),entry=data[0],meaning=entry.meanings?.[0],def=meaning?.definitions?.[0];
+  const defs=entry.meanings.flatMap(m=>m.definitions||[]);
+  const chosen=defs.find(x=>x.example)||def;
+  const sentence=chosen?.example||`I learned the meaning of ${word}.`;
+  const [ja,imgs]=await Promise.all([translate(sentence),getImages(word)]);
+  $('word').textContent=entry.word||word;
+  $('pos').textContent=meaning?.partOfSpeech||'英単語';
+  $('meaning').textContent=def?.definition||'意味を取得できませんでした。';
+  $('definition').textContent=def?.synonyms?.length?'類義語：'+def.synonyms.slice(0,4).join(', '):'';
+  $('example').textContent=sentence;
+  $('translation').textContent=ja;
+  $('images').innerHTML='';
+  if(imgs.length){imgs.forEach(src=>{const img=document.createElement('img');img.src=src;img.alt=word+'の関連画像';img.loading='lazy';$('images').appendChild(img)})}
+  else $('images').textContent='関連画像が見つかりませんでした。';
+  $('result').classList.remove('hidden');setStatus('');
+  recent=[word,...recent.filter(x=>x.toLowerCase()!==word.toLowerCase())].slice(0,8);renderHistory();
+ }catch(e){setStatus(e.message||'検索できませんでした。通信環境を確認してね。')}
+ finally{$('searchBtn').disabled=false}
+}
+function renderHistory(){
+ $('history').innerHTML='';
+ if(!recent.length){$('history').textContent='まだありません';return}
+ recent.forEach(w=>{const b=document.createElement('button');b.className='chip';b.textContent=w;b.type='button';b.onclick=()=>{$('wordInput').value=w;search(w)};$('history').appendChild(b)})
+}
+$('searchForm').addEventListener('submit',e=>{e.preventDefault();const w=$('wordInput').value.trim();if(w)search(w)});
+</script>
+</body></html>
